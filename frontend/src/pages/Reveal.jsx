@@ -1,40 +1,96 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
 import { useLoad } from '../hooks/useLoad'
 import { getReveal } from '../services/drawService'
-import { Avatar, Empty, Loader } from '../components/ui'
-import { Snow } from '../components/Art'
+import { getGroup } from '../services/groupService'
+import { Stars } from '../components/Art'
+import { ArrowLeft } from '../components/Icons'
+import { Avatar, Loader } from '../components/ui'
+import { day } from '../lib/format'
 
 export default function Reveal() {
   const { id } = useParams()
-  const { data, error, loading } = useLoad(() => getReveal(id), [id])
+  const { user } = useAuth()
+  const group = useLoad(() => getGroup(id), [id])
+  const reveal = useLoad(() => getReveal(id), [id])
+  const [slide, setSlide] = useState(0)
+
+  if (reveal.loading || group.loading) return <Loader />
+
+  const pairs = reveal.data || []
+  const mine = pairs.find(p => p.recipient_id === user.id)
+  const slides = reveal.data ? 2 + pairs.length : 1
+  const pair = slide >= 2 ? pairs[slide - 2] : null
 
   return (
-    <div className="stack">
-      <Link to={'/groups/' + id} className="small">← Back to group</Link>
-      <div className="match">
-        <Snow />
-        <h1>The big reveal ✨</h1>
-        <p style={{ color: '#cfe0d5' }}>Who was whose Secret Santa</p>
-      </div>
-      {loading && <Loader />}
-      {error && (
-        <div className="card">
-          <Empty title="Not yet!" text={error.status === 404 ? 'Reveal is not available yet' : error.message} />
-        </div>
-      )}
-      {data && (
-        <div className="card">
-          {data.map(p => (
-            <div className="reveal-pair" key={p.santa}>
-              <Avatar name={p.santa} size={34} />
-              <span>{p.santa}</span>
-              <span className="muted">🎁 →</span>
-              <span>{p.recipient}</span>
-              <Avatar name={p.recipient} size={34} />
+    <div>
+      <Link to={'/groups/' + id} className="back"><ArrowLeft size={18} />Back to Group</Link>
+      <div className="reveal">
+        <Stars count={30} light />
+        <img className="pine-tl" src="/img/pine-tl.png" alt="" />
+        <img className="pine-tr" src="/img/pine-tr.png" alt="" />
+        <img className="pine-bl" src="/img/pine-bl.png" alt="" />
+        <img className="pine-br" src="/img/pine-br2.png" alt="" />
+
+        <img className="bow" src="/img/bow.png" alt="" />
+        <h1>{reveal.data ? "It's time to reveal!" : 'Not yet!'}</h1>
+        <p className="sub">
+          {reveal.data
+            ? "Let's see who gave you the gift..."
+            : 'The reveal opens after the exchange' + (group.data ? ' on ' + day(group.data.exchange_date) : '') + ' or when everyone gets their gift.'}
+        </p>
+
+        {slide === 0 && (
+          <button className={'reveal-gift' + (reveal.data ? '' : ' locked')} onClick={() => reveal.data && setSlide(1)} aria-label="Open the gift">
+            <img src="/img/reveal-gift.png" alt="Gift" />
+          </button>
+        )}
+
+        {slide === 1 && (
+          <div className="reveal-card">
+            {mine ? (
+              <>
+                <p className="muted">Your Secret Santa was</p>
+                <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}>
+                  <Avatar name={mine.santa} url={mine.santa_avatar} size={64} />
+                </div>
+                <div className="big">{mine.santa} 🎅</div>
+              </>
+            ) : (
+              <p>Tap the dots to see everyone's pairs.</p>
+            )}
+          </div>
+        )}
+
+        {pair && (
+          <div className="reveal-card">
+            <div className="row" style={{ justifyContent: 'center', gap: 18 }}>
+              <div>
+                <Avatar name={pair.santa} url={pair.santa_avatar} size={58} />
+                <div style={{ fontWeight: 700, marginTop: 6 }}>{pair.santa}</div>
+              </div>
+              <span style={{ fontSize: 26 }}>🎁 →</span>
+              <div>
+                <Avatar name={pair.recipient} url={pair.recipient_avatar} size={58} />
+                <div style={{ fontWeight: 700, marginTop: 6 }}>{pair.recipient}</div>
+              </div>
             </div>
+          </div>
+        )}
+
+        <div className="dots">
+          {Array.from({ length: Math.max(slides, 5) }, (_, i) => (
+            <button
+              key={i}
+              className={slide === i ? 'active' : ''}
+              onClick={() => i < slides && setSlide(i)}
+              aria-label={'Slide ' + (i + 1)}
+              style={i >= slides ? { opacity: 0.5, cursor: 'default' } : null}
+            />
           ))}
         </div>
-      )}
+      </div>
     </div>
   )
 }

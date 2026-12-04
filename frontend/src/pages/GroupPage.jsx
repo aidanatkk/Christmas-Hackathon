@@ -5,81 +5,129 @@ import { useLoad } from '../hooks/useLoad'
 import { getGroup, getMembers, leaveGroup, updateGroup } from '../services/groupService'
 import { addExclusion, getExclusions, removeExclusion, runDraw } from '../services/drawService'
 import { getProgress } from '../services/giftService'
-import { Avatar, Empty, ErrorBox, Loader, StatusBadge } from '../components/ui'
-import { day, dayTime, fromInput, money, toInput } from '../lib/format'
+import { getWishlist } from '../services/wishlistService'
+import { Snowflake, Sparkle } from '../components/Art'
+import { ArrowLeft, ArrowRight, CheckIcon, CopyIcon, LinkIcon } from '../components/Icons'
+import { Avatar, DateField, Empty, ErrorBox, Loader, PriorityPill, StatusPill } from '../components/ui'
+import { dayTime, fromDateInput, money, people, toDateInput } from '../lib/format'
 
 export default function GroupPage() {
   const { id } = useParams()
   const location = useLocation()
-  const [tab, setTab] = useState('overview')
+  const [tab, setTab] = useState('participants')
   const group = useLoad(() => getGroup(id), [id])
   const members = useLoad(() => getMembers(id), [id])
+  const progress = useLoad(() => getProgress(id).catch(() => null), [id])
 
   if (group.loading && !group.data) return <Loader />
   if (group.error) {
     return (
       <div>
+        <Link to="/dashboard" className="back"><ArrowLeft size={18} />Back to Dashboard</Link>
         <ErrorBox error={group.error} onRetry={group.reload} />
-        <Link to="/dashboard">Back to dashboard</Link>
       </div>
     )
   }
 
   const g = group.data
-  const isOrg = g.my_role === 'organizer'
-  const tabs = [['overview', 'Overview'], ['members', 'Participants (' + g.member_count + ')']]
-  if (isOrg && g.status === 'pending') tabs.push(['exclusions', 'Exclusions'])
-  if (isOrg) tabs.push(['settings', 'Settings'])
 
   function reloadAll() {
     group.reload()
     members.reload()
+    progress.reload()
   }
+
+  const state = location.state || {}
 
   return (
     <div>
-      {location.state && location.state.joined && <div className="ok-box">🎉 You joined {g.name}!</div>}
-      <div className="page-head">
+      <div className="content-deco">
+        <Snowflake size={40} style={{ position: 'absolute', right: '4%', top: 210 }} />
+        <Sparkle size={14} color="#e7d6c6" style={{ position: 'absolute', right: '22%', top: 230 }} />
+      </div>
+
+      <Link to="/dashboard" className="back"><ArrowLeft size={18} />Back to Dashboard</Link>
+      {state.joined && <div className="ok-box"><CheckIcon size={18} />You joined {g.name}!</div>}
+      {state.created && <div className="ok-box"><CheckIcon size={18} />Group created! Share the invite code with your friends.</div>}
+
+      <div className="group-head">
         <div>
-          <Link to="/dashboard" className="small">← Dashboard</Link>
-          <h1 style={{ marginTop: 6 }}>{g.name}</h1>
-          <div className="row wrap">
-            <StatusBadge status={g.status} />
-            {isOrg && <span className="badge badge-organizer">You are the organizer</span>}
+          <h1>{g.name}</h1>
+          <p className="meta">{people(g.member_count)} • Budget: {money(g.budget, g.currency)}</p>
+        </div>
+        <StatusPill status={g.status} big />
+      </div>
+
+      <div className="group-grid">
+        <div>
+          <ProgressCard g={g} progress={progress} />
+
+          <div className="tabs">
+            {[['participants', 'Participants'], ['wishlist', 'Wishlist'], ['chat', 'Chat'], ['settings', 'Settings']].map(([key, label]) => (
+              <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>
+            ))}
+          </div>
+          <div className="tab-body">
+            {tab === 'participants' && <Participants g={g} members={members} />}
+            {tab === 'wishlist' && <WishlistTab g={g} />}
+            {tab === 'chat' && <ChatTab g={g} />}
+            {tab === 'settings' && <SettingsTab g={g} members={members} onChange={reloadAll} onSaved={data => group.setData(data)} />}
           </div>
         </div>
-      </div>
 
-      <div className="page-tabs">
-        {tabs.map(([key, label]) => (
-          <button key={key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{label}</button>
-        ))}
+        <SideAction g={g} onChange={reloadAll} />
       </div>
-
-      {tab === 'overview' && <Overview g={g} members={members} onChange={reloadAll} />}
-      {tab === 'members' && <Members members={members} />}
-      {tab === 'exclusions' && <Exclusions g={g} members={members} />}
-      {tab === 'settings' && <GroupSettings g={g} onSaved={data => group.setData(data)} />}
     </div>
   )
 }
 
-function Overview({ g, members, onChange }) {
-  const navigate = useNavigate()
-  const isOrg = g.my_role === 'organizer'
-  const [error, setError] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [copied, setCopied] = useState('')
+function ProgressCard({ g, progress }) {
+  const p = progress.data
+  if (!p) return null
+  const members = p.members || g.member_count
+  const filled = p.wishlists_filled == null ? null : p.wishlists_filled
+  const pct = (n, total) => (total ? Math.round((n / total) * 100) : 0)
 
-  async function copy(text, what) {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(what)
-      setTimeout(() => setCopied(''), 1500)
-    } catch (e) {
-      setCopied('')
-    }
-  }
+  return (
+    <div className="card progress-card">
+      {filled != null && (
+        <>
+          <div className="row">
+            {filled === members ? (
+              <>
+                <span className="check-dot"><CheckIcon size={15} width={3} /></span>
+                <span>All wishlists are filled!</span>
+              </>
+            ) : (
+              <span>{filled} of {members} wishlists are filled</span>
+            )}
+          </div>
+          <div className="progress-row">
+            <div className="bar"><span style={{ width: pct(filled, members) + '%' }} /></div>
+            <span className="muted">{filled} / {members}</span>
+          </div>
+        </>
+      )}
+      {g.status !== 'pending' && p.total > 0 && (
+        <>
+          <div className="row" style={{ marginTop: filled != null ? 16 : 0 }}>
+            <span>🎁 Gifts bought</span>
+          </div>
+          <div className="progress-row">
+            <div className="bar gold"><span style={{ width: pct(p.purchased, p.total) + '%' }} /></div>
+            <span className="muted">{p.purchased} / {p.total}</span>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function SideAction({ g, onChange }) {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const isOrg = g.my_role === 'organizer'
 
   async function draw() {
     if (!confirm('Start the draw? After this nobody can join or leave the group.')) return
@@ -95,6 +143,134 @@ function Overview({ g, members, onChange }) {
     }
   }
 
+  return (
+    <div className="group-side">
+      <Sparkle size={14} color="#e9b44c" style={{ position: 'absolute', top: '6%', left: '30%' }} />
+      <img src="/img/gift-sparkle.png" alt="Gift" />
+      <ErrorBox error={error} />
+      {g.status === 'pending' && isOrg && (
+        <>
+          <button className="btn" onClick={draw} disabled={busy || g.member_count < 3}>
+            {busy ? 'Drawing...' : 'Start the Draw'} <ArrowRight size={18} />
+          </button>
+          {g.member_count < 3 && <p className="muted small">Invite at least 3 participants to start.</p>}
+        </>
+      )}
+      {g.status === 'pending' && !isOrg && (
+        <p className="muted" style={{ textAlign: 'center' }}>Waiting for the organizer to start the draw.<br />Draw date: {dayTime(g.draw_date)}</p>
+      )}
+      {g.status !== 'pending' && (
+        <button className="btn" onClick={() => navigate('/groups/' + g.id + '/match')}>
+          View My Secret Santa <ArrowRight size={18} />
+        </button>
+      )}
+      {g.status !== 'pending' && (
+        <Link className="small" to={'/groups/' + g.id + '/reveal'}>It's time to reveal? ✨</Link>
+      )}
+    </div>
+  )
+}
+
+function Participants({ g, members }) {
+  const { user } = useAuth()
+  const [all, setAll] = useState(false)
+  const [copied, setCopied] = useState('')
+
+  if (members.loading && !members.data) return <Loader />
+  if (members.error) return <ErrorBox error={members.error} onRetry={members.reload} />
+
+  const list = members.data
+  const limit = 9
+  const shown = all || list.length <= limit + 1 ? list : list.slice(0, limit)
+
+  async function copy(text, what) {
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(what)
+      setTimeout(() => setCopied(''), 1500)
+    } catch (e) {
+      setCopied('')
+    }
+  }
+
+  return (
+    <div>
+      <div className="avatars">
+        {shown.map(m => (
+          <div className="avatar-cell" key={m.user_id}>
+            {m.role === 'organizer' && <span className="crown" title="Organizer">👑</span>}
+            <Avatar name={m.name} url={m.avatar_url} size={66} title={m.name + (m.role === 'organizer' ? ' (organizer)' : '')} />
+            <small>{m.user_id === user.id ? 'You' : m.name}</small>
+          </div>
+        ))}
+        {shown.length < list.length && (
+          <div className="avatar-cell">
+            <button className="more" onClick={() => setAll(true)}>+{list.length - shown.length}</button>
+          </div>
+        )}
+      </div>
+
+      {g.status === 'pending' && (
+        <div className="invite">
+          <div style={{ flex: 1 }}>
+            <div className="small muted">Invite code</div>
+            <div className="invite-code">{g.invite_code}</div>
+          </div>
+          <button className="btn btn-soft btn-small" onClick={() => copy(g.invite_code, 'code')}>
+            <CopyIcon size={16} />{copied === 'code' ? 'Copied!' : 'Copy code'}
+          </button>
+          <button className="btn btn-small" onClick={() => copy(g.invite_link, 'link')}>
+            <LinkIcon size={16} />{copied === 'link' ? 'Copied!' : 'Copy link'}
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function WishlistTab({ g }) {
+  const { data, error, loading, reload } = useLoad(() => getWishlist(g.id), [g.id])
+  if (loading) return <Loader />
+  if (error) return <ErrorBox error={error} onRetry={reload} />
+  return (
+    <div>
+      {data.items.length === 0 ? (
+        <Empty title="Your wishlist is empty" text="Add a few ideas so your Santa does not have to guess." />
+      ) : (
+        data.items.slice(0, 3).map(item => (
+          <div className="member-row" key={item.id}>
+            <span className="name">{item.title}</span>
+            <PriorityPill priority={item.priority} />
+          </div>
+        ))
+      )}
+      <Link className="btn" to={'/groups/' + g.id + '/wishlist'} style={{ marginTop: 16 }}>
+        Open My Wishlist <ArrowRight size={18} />
+      </Link>
+    </div>
+  )
+}
+
+function ChatTab({ g }) {
+  if (g.status === 'pending') {
+    return <Empty title="Chat opens after the draw" text="Then you can talk to your Secret Santa and your recipient anonymously." />
+  }
+  return (
+    <div className="row between wrap">
+      <div>
+        <h3>Anonymous chat</h3>
+        <p className="muted" style={{ marginTop: 6 }}>Ask your person anything. They will see you only as "Secret Santa".</p>
+      </div>
+      <Link className="btn" to={'/groups/' + g.id + '/chat'}>Open Chat <ArrowRight size={18} /></Link>
+    </div>
+  )
+}
+
+function SettingsTab({ g, members, onChange, onSaved }) {
+  const navigate = useNavigate()
+  const isOrg = g.my_role === 'organizer'
+  const [error, setError] = useState('')
+
   async function leave() {
     if (!confirm('Leave this group?')) return
     setError('')
@@ -108,128 +284,107 @@ function Overview({ g, members, onChange }) {
 
   return (
     <div className="stack">
+      <div className="small muted">
+        Draw date: <b>{dayTime(g.draw_date)}</b> · Exchange date: <b>{dayTime(g.exchange_date)}</b>
+        {g.description && <><br />{g.description}</>}
+      </div>
+      {isOrg && <EditGroup g={g} onSaved={onSaved} />}
+      {isOrg && g.status === 'pending' && <Exclusions g={g} members={members} onChange={onChange} />}
+      {!isOrg && (
+        <div>
+          <ErrorBox error={error} />
+          {g.status === 'pending' ? (
+            <button className="btn btn-outline" onClick={leave}>Leave group</button>
+          ) : (
+            <p className="muted small">Only the organizer can change the group settings.</p>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EditGroup({ g, onSaved }) {
+  const locked = g.status !== 'pending'
+  const [form, setForm] = useState({
+    name: g.name,
+    description: g.description || '',
+    budget: String(g.budget),
+    currency: g.currency,
+    draw_date: toDateInput(g.draw_date),
+    exchange_date: toDateInput(g.exchange_date)
+  })
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  function set(key, value) {
+    setForm({ ...form, [key]: value })
+    setSaved(false)
+  }
+
+  async function save(e) {
+    e.preventDefault()
+    setError('')
+    const body = {}
+    if (form.name.trim() !== g.name) body.name = form.name.trim()
+    if ((form.description.trim() || null) !== (g.description || null)) body.description = form.description.trim() || null
+    if (form.exchange_date !== toDateInput(g.exchange_date)) body.exchange_date = fromDateInput(form.exchange_date)
+    if (!locked) {
+      if (Number(form.budget) !== Number(g.budget)) body.budget = Number(form.budget)
+      if (form.currency !== g.currency) body.currency = form.currency
+      if (form.draw_date !== toDateInput(g.draw_date)) body.draw_date = fromDateInput(form.draw_date)
+    }
+    if (Object.keys(body).length === 0) return setError('Nothing changed')
+    setBusy(true)
+    try {
+      onSaved(await updateGroup(g.id, body))
+      setSaved(true)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save}>
+      <h3 style={{ marginBottom: 12 }}>Group settings</h3>
+      {locked && <p className="muted small" style={{ marginBottom: 12 }}>The draw is done, so only name, description and exchange date can change.</p>}
       <ErrorBox error={error} />
-
-      <div className="grid grid-2">
-        <div className="card">
-          <h3>Details</h3>
-          {g.description && <p className="muted">{g.description}</p>}
-          <div className="stack small">
-            <div className="row between"><span className="muted">Budget</span><b>{money(g.budget, g.currency)}</b></div>
-            <div className="row between"><span className="muted">Draw date</span><b>{dayTime(g.draw_date)}</b></div>
-            <div className="row between"><span className="muted">Exchange date</span><b>{dayTime(g.exchange_date)}</b></div>
-            <div className="row between"><span className="muted">Participants</span><b>{g.member_count}</b></div>
-          </div>
-        </div>
-
-        {g.status === 'pending' ? (
-          <div className="card">
-            <h3>Invite friends</h3>
-            <p className="muted small">Share the code or the link. People can join until the draw.</p>
-            <div className="invite">
-              <div className="row between wrap">
-                <span className="invite-code">{g.invite_code}</span>
-                <button className="btn btn-small btn-ghost" onClick={() => copy(g.invite_code, 'code')}>
-                  {copied === 'code' ? 'Copied!' : 'Copy code'}
-                </button>
-              </div>
-              <button className="btn btn-small btn-green" style={{ marginTop: 12 }} onClick={() => copy(g.invite_link, 'link')}>
-                {copied === 'link' ? 'Link copied!' : '🔗 Copy invite link'}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <ProgressCard groupId={g.id} />
-        )}
+      {saved && <div className="ok-box"><CheckIcon size={18} />Saved!</div>}
+      <div className="field">
+        <label>Group Name</label>
+        <input value={form.name} onChange={e => set('name', e.target.value)} maxLength={100} />
       </div>
-
-      <div className="grid grid-3">
-        <Link className="card action-card" to={'/groups/' + g.id + '/wishlist'}>
-          <span className="icon">📝</span>
-          <div><b>My Wishlist</b><p className="muted small">What you want to get</p></div>
-        </Link>
-        {g.status !== 'pending' && (
-          <>
-            <Link className="card action-card" to={'/groups/' + g.id + '/match'}>
-              <span className="icon">🎅</span>
-              <div><b>View My Secret Santa</b><p className="muted small">Who you are gifting</p></div>
-            </Link>
-            <Link className="card action-card" to={'/groups/' + g.id + '/chat'}>
-              <span className="icon">💬</span>
-              <div><b>Anonymous chat</b><p className="muted small">Ask without revealing</p></div>
-            </Link>
-            <Link className="card action-card" to={'/groups/' + g.id + '/reveal'}>
-              <span className="icon">✨</span>
-              <div><b>Reveal</b><p className="muted small">Who was whose Santa</p></div>
-            </Link>
-          </>
-        )}
+      <div className="field">
+        <label>Description</label>
+        <textarea value={form.description} onChange={e => set('description', e.target.value)} maxLength={500} />
       </div>
-
-      {g.status === 'pending' && isOrg && (
-        <div className="card row between wrap">
-          <div>
-            <h3>Ready to draw?</h3>
-            <p className="muted small" style={{ margin: 0 }}>
-              Need at least 3 participants. Now: {g.member_count}. Set exclusions first if some people should not gift each other.
-            </p>
-          </div>
-          <button className="btn" onClick={draw} disabled={busy || g.member_count < 3}>
-            {busy ? 'Drawing...' : '🎲 Start the draw'}
-          </button>
+      <div className="two">
+        <div className="field">
+          <label>Draw Date</label>
+          <DateField value={form.draw_date} disabled={locked} onChange={v => set('draw_date', v)} />
         </div>
-      )}
-
-      {g.status === 'pending' && !isOrg && (
-        <div className="card row between wrap">
-          <p className="muted" style={{ margin: 0 }}>Waiting for the organizer to start the draw. Fill your wishlist meanwhile!</p>
-          <button className="btn btn-small btn-ghost" onClick={leave}>Leave group</button>
+        <div className="field">
+          <label>Exchange Date</label>
+          <DateField value={form.exchange_date} onChange={v => set('exchange_date', v)} />
         </div>
-      )}
-
-      {members.data && (
-        <div className="card">
-          <h3>Participants</h3>
-          <div className="row wrap" style={{ gap: 8 }}>
-            {members.data.map(m => <Avatar key={m.user_id} name={m.name} url={m.avatar_url} size={38} />)}
-          </div>
+      </div>
+      <div className="field">
+        <label>Gift Budget</label>
+        <div className="budget-row">
+          <input type="number" min="1" value={form.budget} disabled={locked} onChange={e => set('budget', e.target.value)} />
+          <select value={form.currency} disabled={locked} onChange={e => set('currency', e.target.value)}>
+            <option>KZT</option>
+            <option>USD</option>
+            <option>EUR</option>
+            <option>RUB</option>
+          </select>
         </div>
-      )}
-    </div>
-  )
-}
-
-function ProgressCard({ groupId }) {
-  const { data, error, loading } = useLoad(() => getProgress(groupId), [groupId])
-  if (loading) return <div className="card"><Loader /></div>
-  if (error) return <div className="card"><ErrorBox error={error} /></div>
-  const pct = n => (data.total ? Math.round((n / data.total) * 100) : 0)
-  return (
-    <div className="card">
-      <h3>Gift progress</h3>
-      <div className="row between small"><span>Gifts bought</span><b>{data.purchased} / {data.total}</b></div>
-      <div className="progress gold"><span style={{ width: pct(data.purchased) + '%' }} /></div>
-      <div className="row between small"><span>Gifts received</span><b>{data.received} / {data.total}</b></div>
-      <div className="progress"><span style={{ width: pct(data.received) + '%' }} /></div>
-    </div>
-  )
-}
-
-function Members({ members }) {
-  const { user } = useAuth()
-  if (members.loading && !members.data) return <Loader />
-  if (members.error) return <ErrorBox error={members.error} onRetry={members.reload} />
-  return (
-    <div className="card">
-      {members.data.map(m => (
-        <div className="member" key={m.user_id}>
-          <Avatar name={m.name} url={m.avatar_url} />
-          <span className="name">{m.name}{m.user_id === user.id && <span className="muted"> (you)</span>}</span>
-          {m.role === 'organizer' && <span className="badge badge-organizer">Organizer</span>}
-          <span className="muted small">joined {day(m.joined_at)}</span>
-        </div>
-      ))}
-    </div>
+      </div>
+      <button className="btn" disabled={busy}>{busy ? 'Saving...' : 'Save changes'}</button>
+    </form>
   )
 }
 
@@ -273,128 +428,38 @@ function Exclusions({ g, members }) {
   }
 
   return (
-    <div className="grid grid-2">
-      <form className="card" onSubmit={add}>
-        <h3>Add a rule</h3>
-        <p className="muted small">For example couples or people who live together.</p>
-        <ErrorBox error={error} />
-        <div className="field">
-          <label>This person</label>
-          <select value={from} onChange={e => setFrom(e.target.value)}>
-            <option value="">Choose...</option>
+    <div style={{ borderTop: '1px solid var(--line)', paddingTop: 20 }}>
+      <h3>Exclusions</h3>
+      <p className="muted small" style={{ margin: '6px 0 14px' }}>People who should not gift each other, for example couples.</p>
+      <ErrorBox error={error} />
+      <form onSubmit={add}>
+        <div className="two">
+          <select value={from} onChange={e => setFrom(e.target.value)} aria-label="This person">
+            <option value="">This person...</option>
+            {members.data.map(m => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}
+          </select>
+          <select value={to} onChange={e => setTo(e.target.value)} aria-label="Should not gift to">
+            <option value="">should not gift to...</option>
             {members.data.map(m => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}
           </select>
         </div>
-        <div className="field">
-          <label>should not gift to</label>
-          <select value={to} onChange={e => setTo(e.target.value)}>
-            <option value="">Choose...</option>
-            {members.data.map(m => <option key={m.user_id} value={m.user_id}>{m.name}</option>)}
-          </select>
+        <div className="row between" style={{ marginTop: 12 }}>
+          <label className="row small">
+            <input type="checkbox" checked={both} onChange={e => setBoth(e.target.checked)} style={{ width: 'auto' }} />
+            Both ways
+          </label>
+          <button className="btn btn-small">Add exclusion</button>
         </div>
-        <label className="row small" style={{ marginBottom: 14 }}>
-          <input type="checkbox" checked={both} onChange={e => setBoth(e.target.checked)} style={{ width: 'auto' }} />
-          Both ways
-        </label>
-        <button className="btn btn-block">Add exclusion</button>
       </form>
-
-      <div className="card">
-        <h3>Current rules</h3>
+      <div style={{ marginTop: 10 }}>
         <ErrorBox error={list.error} onRetry={list.reload} />
-        {list.data && list.data.length === 0 && <Empty title="No exclusions" text="Anyone can get anyone." />}
         {list.data && list.data.map(x => (
-          <div className="member" key={x.id}>
-            <span className="name">{nameOf(x.user_id)} <span className="muted">✕ →</span> {nameOf(x.excluded_user_id)}</span>
-            <button className="btn btn-small btn-ghost" onClick={() => remove(x.id)}>Remove</button>
+          <div className="member-row" key={x.id}>
+            <span className="name">{nameOf(x.user_id)} <span className="muted">✕</span> {nameOf(x.excluded_user_id)}</span>
+            <button className="btn btn-soft btn-small" onClick={() => remove(x.id)}>Remove</button>
           </div>
         ))}
       </div>
     </div>
-  )
-}
-
-function GroupSettings({ g, onSaved }) {
-  const locked = g.status !== 'pending'
-  const [form, setForm] = useState({
-    name: g.name,
-    description: g.description || '',
-    budget: String(g.budget),
-    currency: g.currency,
-    draw_date: toInput(g.draw_date),
-    exchange_date: toInput(g.exchange_date)
-  })
-  const [error, setError] = useState('')
-  const [saved, setSaved] = useState(false)
-  const [busy, setBusy] = useState(false)
-
-  function set(key, value) {
-    setForm({ ...form, [key]: value })
-    setSaved(false)
-  }
-
-  async function save(e) {
-    e.preventDefault()
-    setError('')
-    const body = {}
-    if (form.name.trim() !== g.name) body.name = form.name.trim()
-    if ((form.description.trim() || null) !== (g.description || null)) body.description = form.description.trim() || null
-    if (fromInput(form.exchange_date) !== new Date(g.exchange_date).toISOString()) body.exchange_date = fromInput(form.exchange_date)
-    if (!locked) {
-      if (Number(form.budget) !== Number(g.budget)) body.budget = Number(form.budget)
-      if (form.currency !== g.currency) body.currency = form.currency
-      if (fromInput(form.draw_date) !== new Date(g.draw_date).toISOString()) body.draw_date = fromInput(form.draw_date)
-    }
-    if (Object.keys(body).length === 0) return setError('Nothing changed')
-    setBusy(true)
-    try {
-      onSaved(await updateGroup(g.id, body))
-      setSaved(true)
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <form className="card" onSubmit={save} style={{ maxWidth: 620 }}>
-      <h3>Group settings</h3>
-      {locked && <p className="muted small">The draw is done, so only name, description and exchange date can change.</p>}
-      <ErrorBox error={error} />
-      {saved && <div className="ok-box">Saved!</div>}
-      <div className="field">
-        <label>Name</label>
-        <input value={form.name} onChange={e => set('name', e.target.value)} maxLength={100} />
-      </div>
-      <div className="field">
-        <label>Description</label>
-        <textarea value={form.description} onChange={e => set('description', e.target.value)} maxLength={500} />
-      </div>
-      <div className="grid grid-2" style={{ gap: 12 }}>
-        <div className="field">
-          <label>Budget</label>
-          <input type="number" min="1" value={form.budget} disabled={locked} onChange={e => set('budget', e.target.value)} />
-        </div>
-        <div className="field">
-          <label>Currency</label>
-          <select value={form.currency} disabled={locked} onChange={e => set('currency', e.target.value)}>
-            <option>KZT</option>
-            <option>USD</option>
-            <option>EUR</option>
-            <option>RUB</option>
-          </select>
-        </div>
-        <div className="field">
-          <label>Draw date</label>
-          <input type="datetime-local" value={form.draw_date} disabled={locked} onChange={e => set('draw_date', e.target.value)} />
-        </div>
-        <div className="field">
-          <label>Exchange date</label>
-          <input type="datetime-local" value={form.exchange_date} onChange={e => set('exchange_date', e.target.value)} />
-        </div>
-      </div>
-      <button className="btn" disabled={busy}>{busy ? 'Saving...' : 'Save changes'}</button>
-    </form>
   )
 }

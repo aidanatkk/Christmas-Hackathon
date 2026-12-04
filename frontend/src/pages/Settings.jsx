@@ -4,6 +4,8 @@ import { useAuth } from '../context/AuthContext'
 import { deleteMe, signOut, updateMe, uploadAvatar } from '../services/authService'
 import { mockAuth } from '../services/mock'
 import { isMock } from '../lib/supabase'
+import { Snowflake, Sparkles } from '../components/Art'
+import { CheckIcon, MailIcon, UserIcon } from '../components/Icons'
 import { Avatar, ErrorBox } from '../components/ui'
 
 export default function Settings() {
@@ -34,6 +36,7 @@ export default function Settings() {
     const file = e.target.files[0]
     if (!file) return
     setError('')
+    setMsg('')
     if (!file.type.startsWith('image/')) return setError('Choose an image')
     if (file.size > 2 * 1024 * 1024) return setError('Image must be smaller than 2 MB')
     try {
@@ -57,42 +60,48 @@ export default function Settings() {
   }
 
   return (
-    <div style={{ maxWidth: 560 }} className="stack">
-      <h1>Settings</h1>
+    <div style={{ maxWidth: 600 }}>
+      <div className="content-deco">
+        <Snowflake size={52} style={{ position: 'absolute', right: '-30%', top: 0 }} />
+      </div>
+      <div className="page-title" style={{ marginBottom: 26 }}>
+        <h1>Settings</h1>
+        <p>Your profile and account <Sparkles size={16} /></p>
+      </div>
       <ErrorBox error={error} />
-      {msg && <div className="ok-box">{msg}</div>}
+      {msg && <div className="ok-box"><CheckIcon size={18} />{msg}</div>}
 
       <form className="card" onSubmit={save}>
-        <h3>Profile</h3>
-        <div className="row" style={{ marginBottom: 18 }}>
-          <Avatar name={user.name} url={user.avatar_url} size={72} />
-          <label className="btn btn-small btn-ghost">
+        <h3 style={{ marginBottom: 18 }}>Profile</h3>
+        <div className="row" style={{ marginBottom: 22, gap: 18 }}>
+          <Avatar name={user.name} url={user.avatar_url} size={84} />
+          <label className="btn btn-outline btn-small">
             Change photo
             <input type="file" accept="image/*" onChange={avatar} hidden />
           </label>
         </div>
-        <div className="field">
-          <label>Name</label>
-          <input value={name} onChange={e => setName(e.target.value)} maxLength={50} />
+        <div className="field input-icon">
+          <UserIcon size={20} />
+          <input value={name} onChange={e => setName(e.target.value)} maxLength={50} placeholder="Name" />
         </div>
-        <div className="field">
-          <label>Email</label>
+        <div className="field input-icon">
+          <MailIcon size={20} />
           <input value={user.email || ''} disabled />
         </div>
-        <button className="btn" disabled={busy}>{busy ? 'Saving...' : 'Save'}</button>
+        <button className="btn" disabled={busy}>{busy ? 'Saving...' : 'Save changes'}</button>
       </form>
 
-      <div className="card">
-        <h3>Danger zone</h3>
-        <p className="muted small">You cannot delete the account while you are in an active exchange.</p>
-        <button className="btn btn-ghost" onClick={removeAccount}>Delete account</button>
+      <div className="card" style={{ marginTop: 18 }}>
+        <h3>Delete account</h3>
+        <p className="muted small" style={{ margin: '6px 0 14px' }}>You cannot delete the account while you are in an active exchange.</p>
+        <button className="btn btn-outline" onClick={removeAccount}>Delete account</button>
       </div>
 
       {isMock && (
-        <div className="card">
+        <div className="card" style={{ marginTop: 18 }}>
           <h3>Demo data</h3>
-          <p className="muted small">Everything is stored in this browser. Reset brings back the demo groups.</p>
-          <button className="btn btn-small btn-ghost" onClick={() => { mockAuth.reset(); navigate('/') }}>Reset demo</button>
+          <p className="muted small" style={{ margin: '6px 0 14px' }}>Everything is stored in this browser. Reset brings back the demo groups.</p>
+          <button className="btn btn-soft btn-small" onClick={() => { mockAuth.reset(); navigate('/') }}>Reset demo</button>
         </div>
       )}
     </div>

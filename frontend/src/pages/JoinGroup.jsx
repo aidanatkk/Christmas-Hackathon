@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { joinGroup } from '../services/groupService'
+import { Snowflake, Sparkles } from '../components/Art'
 import { ErrorBox } from '../components/ui'
-import { GiftIcon } from '../components/Art'
 
 export default function JoinGroup() {
   const navigate = useNavigate()
@@ -26,23 +26,33 @@ export default function JoinGroup() {
   }
 
   return (
-    <div style={{ maxWidth: 460 }}>
-      <h1>Join a group</h1>
-      <p className="muted">Ask the organizer for the invite code or link.</p>
-      <form className="card" onSubmit={submit} style={{ marginTop: 20, textAlign: 'center' }}>
-        <GiftIcon size={56} />
+    <div className="page-with-art">
+      <div className="content-deco">
+        <Snowflake size={52} style={{ position: 'absolute', right: '6%', top: 0 }} />
+        <Snowflake size={34} style={{ position: 'absolute', right: '30%', top: 60 }} />
+      </div>
+      <form onSubmit={submit}>
+        <div className="page-title" style={{ marginBottom: 28 }}>
+          <h1>Join a Group</h1>
+          <p>Enter the invite code your organizer shared <Sparkles size={16} /></p>
+        </div>
         <ErrorBox error={error} />
         <div className="field">
+          <label>Invite Code</label>
           <input
             value={code}
             onChange={e => setCode(e.target.value.toUpperCase())}
             maxLength={16}
-            placeholder="XMAS26"
-            style={{ textAlign: 'center', fontSize: 24, letterSpacing: 4, fontWeight: 700 }}
+            placeholder="e.g. XMAS26"
+            style={{ fontSize: 22, letterSpacing: 6, fontWeight: 700, textAlign: 'center', padding: 18 }}
           />
         </div>
-        <button className="btn btn-block" disabled={busy}>{busy ? 'Joining...' : 'Join group'}</button>
+        <p className="muted small" style={{ marginBottom: 18 }}>Got a link instead? Just open it — you will join automatically.</p>
+        <button className="btn btn-block" disabled={busy}>{busy ? 'Joining...' : 'Join Group'}</button>
       </form>
+      <div className="side-art">
+        <img src="/img/gift-sparkle.png" alt="Gift" style={{ maxWidth: 260 }} />
+      </div>
     </div>
   )
 }

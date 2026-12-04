@@ -1,4 +1,4 @@
-const KEY = 'giftly-mock-v1'
+const KEY = 'giftly-mock-v2'
 const SESSION = 'giftly-mock-session'
 const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
@@ -29,82 +29,104 @@ function newCode(db) {
 }
 
 function seed() {
-  const names = ['Aigerim', 'Dastan', 'Amir', 'Dana', 'Nurlan', 'Aliya']
-  const users = names.map(n => ({
+  const people = [
+    ['Dilnaz', 0], ['Arai', 2], ['Aidana', 3], ['Madina', 4], ['Aruzhan', 5], ['Timur', 1],
+    ['Daniyar', 6], ['Nurlan', 7], ['Yerlan', 8], ['Kamila', 9], ['Aliya', null], ['Asel', null]
+  ]
+  const users = people.map(([n, img]) => ({
     id: uid(),
     name: n,
     email: n.toLowerCase() + '@demo.kz',
     password: 'demo1234',
-    avatar_url: null,
+    avatar_url: img === null ? null : '/img/avatar-' + img + '.png',
     created_at: now()
   }))
-  const db = {
-    users,
-    groups: [],
-    members: [],
-    exclusions: [],
-    pairs: [],
-    wishlists: [],
-    items: [],
-    messages: []
+  const by = {}
+  users.forEach(u => { by[u.name] = u })
+  const db = { users, groups: [], members: [], exclusions: [], pairs: [], wishlists: [], items: [], messages: [] }
+
+  function addGroup(data, names) {
+    const g = { id: uid(), created_at: now(), currency: 'KZT', ...data, organizer_id: by[names[0]].id }
+    db.groups.push(g)
+    names.forEach((n, i) => db.members.push({
+      id: uid(), group_id: g.id, user_id: by[n].id, role: i === 0 ? 'organizer' : 'member', joined_at: now()
+    }))
+    return g
   }
 
-  const office = {
-    id: uid(),
-    name: 'Office Party 2026',
-    description: 'Gift exchange at the New Year party',
-    organizer_id: users[0].id,
-    budget: 10000,
-    currency: 'KZT',
-    draw_date: daysFromNow(3),
-    exchange_date: daysFromNow(20),
-    invite_code: 'XMAS26',
-    status: 'pending',
-    created_at: now()
+  function drawCycle(g, names, done) {
+    names.forEach((n, i) => db.pairs.push({
+      id: uid(), group_id: g.id, giver_id: by[n].id, receiver_id: by[names[(i + 1) % names.length]].id,
+      purchased: done || i % 3 === 1, received: !!done
+    }))
   }
-  db.groups.push(office)
-  users.forEach((u, i) => db.members.push({
-    id: uid(), group_id: office.id, user_id: u.id, role: i === 0 ? 'organizer' : 'member', joined_at: now()
-  }))
 
-  const family = {
-    id: uid(),
-    name: 'Family Christmas',
-    description: 'Only handmade or useful gifts',
-    organizer_id: users[1].id,
-    budget: 15000,
-    currency: 'KZT',
-    draw_date: daysFromNow(-2),
-    exchange_date: daysFromNow(15),
-    invite_code: 'FAM777',
-    status: 'drawn',
-    created_at: now()
-  }
-  db.groups.push(family)
-  const fam = [users[1], users[3], users[4], users[5]]
-  fam.forEach((u, i) => db.members.push({
-    id: uid(), group_id: family.id, user_id: u.id, role: i === 0 ? 'organizer' : 'member', joined_at: now()
-  }))
-  fam.forEach((u, i) => {
-    const to = fam[(i + 1) % fam.length]
-    db.pairs.push({ id: uid(), group_id: family.id, giver_id: u.id, receiver_id: to.id, purchased: i === 2, received: false })
-  })
-
-  const ideas = {
-    [users[3].id]: [['Warm scarf', 'https://kaspi.kz', 8000, 'high'], ['Board game', '', 12000, 'medium']],
-    [users[4].id]: [['Coffee beans', '', 6000, 'high'], ['Notebook', '', 3000, 'low']],
-    [users[5].id]: [['Scented candle', '', 5000, 'medium']],
-    [users[1].id]: [['Headphones case', '', 4000, 'high'], ['Book: Atomic Habits', '', 7000, 'medium']]
-  }
-  Object.keys(ideas).forEach(userId => {
-    const w = { id: uid(), group_id: family.id, user_id: userId, note: 'No sweets please', updated_at: now() }
+  function wishes(g, name, note, list) {
+    const w = { id: uid(), group_id: g.id, user_id: by[name].id, note, updated_at: now() }
     db.wishlists.push(w)
-    ideas[userId].forEach(([title, link, price, priority]) =>
-      db.items.push({ id: uid(), wishlist_id: w.id, title, link, price, priority, created_at: now() }))
-  })
+    list.forEach(([title, description, priority, price, link]) => db.items.push({
+      id: uid(), wishlist_id: w.id, title, description, priority, price: price || null, link: link || '', created_at: now()
+    }))
+  }
 
-  const p = db.pairs.find(x => x.receiver_id === users[1].id)
-  db.messages.push({ id: uid(), pair_id: p.id, sender_id: p.giver_id, content: 'Hi! Do you prefer black or white?', created_at: now() })
+  const aituNames = ['Timur', 'Dilnaz', 'Arai', 'Aidana', 'Madina', 'Aruzhan', 'Daniyar', 'Nurlan', 'Yerlan', 'Kamila', 'Aliya', 'Asel']
+  const aitu = addGroup({
+    name: 'AITU Secret Santa 🎄',
+    description: 'Gift exchange at the university New Year party',
+    budget: 10000,
+    draw_date: daysFromNow(-1),
+    exchange_date: daysFromNow(20),
+    invite_code: 'AITU26',
+    status: 'drawn'
+  }, aituNames)
+  drawCycle(aitu, ['Dilnaz', 'Arai', 'Aidana', 'Madina', 'Aruzhan', 'Timur', 'Daniyar', 'Nurlan', 'Yerlan', 'Kamila', 'Aliya', 'Asel'])
+
+  wishes(aitu, 'Dilnaz', 'Size S, no sweets please', [
+    ['Wireless headphones', 'White, preferably', 'high', 9000],
+    ['Aesthetic notebook', 'Any neutral color', 'medium', 3500],
+    ['Matcha set', 'For cozy nights ♡', 'low', 6000]
+  ])
+  wishes(aitu, 'Arai', 'I love calm colors and cozy things', [
+    ['Scented candle', 'Vanilla or cinnamon', 'high', 5000],
+    ['Cozy socks', 'Size 37, something funny', 'medium', 2500],
+    ['Book: The Little Prince', 'Any nice edition', 'low', 4000]
+  ])
+  const ideas = [
+    ['Board game', 'Something for 4+ players'], ['Coffee beans', 'Medium roast'], ['Warm scarf', 'Dark green or beige'],
+    ['Desk plant', 'Easy to care for'], ['Puzzle 1000', 'Landscapes'], ['Phone stand', 'Wooden'],
+    ['Lip balm set', 'Natural'], ['Tea sampler', 'Green or herbal'], ['Mug', 'Big, for cocoa'], ['Notebook', 'Dotted pages']
+  ]
+  aituNames.filter(n => n !== 'Dilnaz' && n !== 'Arai').forEach((n, i) => wishes(aitu, n, '', [[ideas[i][0], ideas[i][1], 'medium', 5000]]))
+
+  const santa = db.pairs.find(p => p.group_id === aitu.id && p.receiver_id === by.Dilnaz.id)
+  const t1 = new Date()
+  t1.setHours(20, 14, 0, 0)
+  const t2 = new Date(t1)
+  t2.setMinutes(15)
+  db.messages.push({ id: uid(), pair_id: santa.id, sender_id: santa.giver_id, content: 'Hey! Do you prefer something practical or aesthetic? ♡', created_at: t1.toISOString() })
+  db.messages.push({ id: uid(), pair_id: santa.id, sender_id: by.Dilnaz.id, content: 'Aesthetic things! ✨', created_at: t2.toISOString() })
+
+  addGroup({
+    name: 'Friends Christmas',
+    description: 'Our little tradition since school',
+    budget: 5000,
+    draw_date: daysFromNow(4),
+    exchange_date: daysFromNow(18),
+    invite_code: 'XMAS26',
+    status: 'pending'
+  }, ['Dilnaz', 'Arai', 'Timur', 'Madina', 'Daniyar', 'Asel'])
+
+  const old = addGroup({
+    name: 'Family New Year 2025',
+    description: 'Last year with the family',
+    budget: 15000,
+    draw_date: daysFromNow(-40),
+    exchange_date: daysFromNow(-25),
+    invite_code: 'FAM725',
+    status: 'completed'
+  }, ['Aidana', 'Dilnaz', 'Nurlan', 'Kamila'])
+  drawCycle(old, ['Aidana', 'Nurlan', 'Dilnaz', 'Kamila'], true)
+
   return db
 }
 
@@ -419,6 +441,7 @@ function route(db, me, method, path, body) {
       id: uid(),
       wishlist_id: w.id,
       title: body.title.trim(),
+      description: body.description ? String(body.description).trim().slice(0, 300) : '',
       link: body.link || '',
       price: body.price === '' || body.price == null ? null : Number(body.price),
       priority: body.priority || 'medium',
@@ -436,7 +459,7 @@ function route(db, me, method, path, body) {
     if (method === 'PATCH') {
       const err = checkItem(body, true)
       if (err) return fail(422, err)
-      ;['title', 'link', 'price', 'priority'].forEach(k => {
+      ;['title', 'description', 'link', 'price', 'priority'].forEach(k => {
         if (k in body) item[k] = k === 'price' ? (body.price === '' || body.price == null ? null : Number(body.price)) : body[k]
       })
       return ok(item)
@@ -457,9 +480,9 @@ function route(db, me, method, path, body) {
     const list = []
     if (myPair) {
       const u = db.users.find(x => x.id === myPair.receiver_id)
-      list.push({ id: myPair.id, type: 'recipient', title: u.name, subtitle: 'You are their Secret Santa' })
+      list.push({ id: myPair.id, type: 'recipient', title: u.name, subtitle: 'You are their Secret Santa', avatar_url: u.avatar_url })
     }
-    if (santaPair) list.push({ id: santaPair.id, type: 'santa', title: 'Secret Santa', subtitle: 'Your Santa is anonymous' })
+    if (santaPair) list.push({ id: santaPair.id, type: 'santa', title: 'Secret Santa', subtitle: 'Your Santa is anonymous', avatar_url: null })
     return ok(list)
   }
 
@@ -516,10 +539,17 @@ function route(db, me, method, path, body) {
 
   if (rest === '/progress' && method === 'GET') {
     const all = db.pairs.filter(x => x.group_id === gid)
+    const memberIds = db.members.filter(x => x.group_id === gid).map(x => x.user_id)
+    const filled = memberIds.filter(memberId => {
+      const w = db.wishlists.find(x => x.group_id === gid && x.user_id === memberId)
+      return w && db.items.some(i => i.wishlist_id === w.id)
+    })
     return ok({
       total: all.length,
       purchased: all.filter(x => x.purchased).length,
-      received: all.filter(x => x.received).length
+      received: all.filter(x => x.received).length,
+      members: memberIds.length,
+      wishlists_filled: filled.length
     })
   }
 
@@ -527,10 +557,14 @@ function route(db, me, method, path, body) {
     if (g.status !== 'completed' && new Date(g.exchange_date) > new Date()) {
       return fail(409, 'Reveal opens after the exchange day or when everyone got their gifts')
     }
-    return ok(db.pairs.filter(x => x.group_id === gid).map(x => ({
-      santa: db.users.find(u => u.id === x.giver_id).name,
-      recipient: db.users.find(u => u.id === x.receiver_id).name
-    })))
+    return ok(db.pairs.filter(x => x.group_id === gid).map(x => {
+      const s = db.users.find(u => u.id === x.giver_id)
+      const r = db.users.find(u => u.id === x.receiver_id)
+      return {
+        santa_id: s.id, santa: s.name, santa_avatar: s.avatar_url,
+        recipient_id: r.id, recipient: r.name, recipient_avatar: r.avatar_url
+      }
+    }))
   }
 
   return fail(404, 'Not found')
@@ -585,7 +619,7 @@ export const mockAuth = {
     return () => { listeners = listeners.filter(x => x !== cb) }
   },
   demoUsers() {
-    return load().users.filter(u => u.email.endsWith('@demo.kz')).map(u => ({ name: u.name, email: u.email }))
+    return load().users.filter(u => u.email.endsWith('@demo.kz')).slice(0, 6).map(u => ({ name: u.name, email: u.email, avatar_url: u.avatar_url }))
   },
   reset() {
     localStorage.removeItem(KEY)

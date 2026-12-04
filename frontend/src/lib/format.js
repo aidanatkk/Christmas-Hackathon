@@ -1,33 +1,40 @@
 const symbols = { KZT: '₸', USD: '$', EUR: '€', RUB: '₽' }
 
 export function money(amount, currency) {
-  const n = Number(amount).toLocaleString('en-US', { maximumFractionDigits: 0 })
-  return symbols[currency] ? n + ' ' + symbols[currency] : n + ' ' + currency
+  const n = Math.round(Number(amount)).toLocaleString('ru-RU').replace(/\s/g, ' ')
+  return n + ' ' + (symbols[currency] || currency)
 }
 
 export function day(iso) {
-  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 export function dayTime(iso) {
-  return new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+  return new Date(iso).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 export function time(iso) {
   return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })
 }
 
-export function toInput(iso) {
-  const d = new Date(iso)
-  const pad = n => String(n).padStart(2, '0')
-  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes())
+function pad(n) {
+  return String(n).padStart(2, '0')
 }
 
-export function fromInput(value) {
-  return new Date(value).toISOString()
+export function toDateInput(iso) {
+  const d = new Date(iso)
+  return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate())
+}
+
+export function fromDateInput(value) {
+  const [y, m, d] = value.split('-').map(Number)
+  return new Date(y, m - 1, d, 18, 0, 0).toISOString()
 }
 
 export function daysLeft(iso) {
-  const ms = new Date(iso) - new Date()
-  return Math.ceil(ms / 86400000)
+  return Math.ceil((new Date(iso) - new Date()) / 86400000)
+}
+
+export function people(n) {
+  return n + (n === 1 ? ' participant' : ' participants')
 }
