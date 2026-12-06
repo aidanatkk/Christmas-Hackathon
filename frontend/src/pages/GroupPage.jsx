@@ -168,8 +168,6 @@ function SideAction({ g, onChange }) {
         <button className="btn" onClick={() => navigate('/groups/' + g.id + '/match')}> {t("View My Secret Santa")} <ArrowRight size={18} />
         </button>
       )}
-      {g.status !== 'pending' && (
-      )}
     </div>
   )
 }
