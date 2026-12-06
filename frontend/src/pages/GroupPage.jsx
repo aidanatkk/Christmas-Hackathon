@@ -20,7 +20,8 @@ export default function GroupPage() {
   const [tab, setTab] = useState('participants')
   const group = useLoad(() => getGroup(id), [id])
   const members = useLoad(() => getMembers(id), [id])
-  const progress = useLoad(() => getProgress(id).catch(() => null), [id])
+  const isOrganizer = group.data?.my_role === 'organizer'
+  const progress = useLoad(() => isOrganizer ? getProgress(id) : Promise.resolve(null), [id, isOrganizer])
 
   if (group.loading && !group.data) return <Loader />
   if (group.error) {
@@ -63,7 +64,7 @@ export default function GroupPage() {
 
       <div className="group-grid">
         <div>
-          <ProgressCard g={g} progress={progress} />
+          {g.my_role === 'organizer' && <ProgressCard g={g} progress={progress} />}
 
           <div className="tabs">
             {[['participants', t("Participants")], ['wishlist', t("Wishlist")], ['chat', t("Chat")], ['settings', t("Settings")]].map(([key, label]) => (
@@ -87,6 +88,7 @@ export default function GroupPage() {
 function ProgressCard({ g, progress }) {
   useLanguage()
   const p = progress.data
+  if (progress.error) return <ErrorBox error={progress.error} onRetry={progress.reload} />
   if (!p) return null
   const members = p.members || g.member_count
   const filled = p.wishlists_filled == null ? null : p.wishlists_filled
@@ -121,6 +123,12 @@ function ProgressCard({ g, progress }) {
             <div className="bar gold"><span style={{ width: pct(p.purchased, p.total) + '%' }} /></div>
             <span className="muted">{p.purchased} / {p.total}</span>
           </div>
+          <div className="row" style={{ marginTop: 16 }}><span>{t("Gifts received")}</span></div>
+          <div className="progress-row">
+            <div className="bar"><span style={{ width: pct(p.received, p.total) + '%' }} /></div>
+            <span className="muted">{p.received} / {p.total}</span>
+          </div>
+          <button className="btn btn-soft btn-small" onClick={progress.reload}>{t("Refresh progress")}</button>
         </>
       )}
     </div>
