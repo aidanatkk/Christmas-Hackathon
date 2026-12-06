@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useLoad } from '../hooks/useLoad'
 import { getChats, getMessages, sendMessage } from '../services/chatService'
 import { Sparkle } from '../components/Art'
-import { ArrowLeft, DoubleCheckIcon, GiftIcon, SendIcon } from '../components/Icons'
+import { ArrowLeft, GiftIcon, SendIcon } from '../components/Icons'
 import { Avatar, Empty, ErrorBox, Loader } from '../components/ui'
 import { time } from '../lib/format'
 
@@ -17,6 +17,10 @@ export default function Chat() {
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const bottom = useRef(null)
+  const [sending, setSending] = useState(false)
+  const activeRef = useRef(null)
+  activeRef.current = active?.id
+  const [counts, setCounts] = useState({})
 
   useEffect(() => {
     if (chats.data && chats.data.length && !active) {
@@ -30,7 +34,7 @@ export default function Chat() {
     async function load() {
       try {
         const list = await getMessages(id, active.id)
-        if (!stop) setMessages(list)
+        if (!stop) { setMessages(list); setError('') }
       } catch (e) {
         if (!stop) setError(e.message)
       }
@@ -38,12 +42,25 @@ export default function Chat() {
     setMessages([])
     setError('')
     load()
-    const timer = setInterval(load, 4000)
+    const timer = setInterval(load, 3000)
     return () => {
       stop = true
       clearInterval(timer)
     }
   }, [active, id])
+
+  useEffect(() => {
+    let stop = false
+    async function refresh() {
+      try {
+        const list = await getChats(id)
+        if (!stop) setCounts(Object.fromEntries(list.map(c => [c.id, c.unread_count || 0])))
+      } catch { /* retry on next poll */ }
+    }
+    refresh()
+    const timer = setInterval(refresh, 3000)
+    return () => { stop = true; clearInterval(timer) }
+  }, [id])
 
   useEffect(() => {
     if (bottom.current) bottom.current.scrollIntoView({ behavior: 'smooth' })
@@ -52,16 +69,17 @@ export default function Chat() {
   async function send(e) {
     e.preventDefault()
     const content = text.trim()
-    if (!content || !active) return
+    if (!content || !active || sending) return
+    const chatId = active.id
+    setSending(true)
     setText('')
     setError('')
     try {
       const msg = await sendMessage(id, active.id, content)
-      setMessages(list => [...list, msg])
+      if (activeRef.current === chatId) setMessages(list => list.some(m => m.id === msg.id) ? list : [...list, msg])
     } catch (err) {
-      setError(err.message)
-      setText(content)
-    }
+      if (activeRef.current === chatId) { setError(err.message); setText(content) }
+    } finally { setSending(false) }
   }
 
   if (chats.loading) return <Loader />
@@ -85,7 +103,7 @@ export default function Chat() {
           <div className="switch">
             {chats.data.map(c => (
               <button key={c.id} className={active && active.id === c.id ? 'active' : ''} onClick={() => setActive(c)}>
-                {c.type === 'santa' ? t("🎅 My Secret Santa") : '🎁 ' + c.title}
+                {c.type === 'santa' ? t("🎅 My Secret Santa") : '🎁 ' + c.title}{active?.id !== c.id && counts[c.id] > 0 ? ` (${counts[c.id]})` : ''}
               </button>
             ))}
           </div>
@@ -107,7 +125,7 @@ export default function Chat() {
                   {m.content}
                   <span className="time">
                     {time(m.created_at)}
-                    {m.is_mine && <DoubleCheckIcon size={15} />}
+
                   </span>
                 </div>
               </div>
@@ -117,7 +135,7 @@ export default function Chat() {
           <ErrorBox error={error} />
           <form className="chat-input" onSubmit={send}>
             <input value={text} onChange={e => setText(e.target.value)} maxLength={1000} placeholder={t("Type a message...")} />
-            <button className="send-btn" aria-label={t("Send")}><SendIcon size={20} /></button>
+            <button disabled={sending || !active || !text.trim()} className="send-btn" aria-label={t("Send")}><SendIcon size={20} /></button>
           </form>
         </>
       )}
